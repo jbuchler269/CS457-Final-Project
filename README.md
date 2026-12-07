@@ -101,7 +101,3 @@ An expired grace period ends the match with `RECONNECT_TIMEOUT`. Recovery is in 
 The original Sprint 0 proposal and `docs/ai_prompting_constraint_strategy.md` retain historical planning material. Use the final protocol/FSM/concurrency documents above for implemented behavior; the runtime is Cipher Clash on one router, not a coordinate-grid game or four-byte length-prefixed protocol.
 
 The verified server-link condition was enabled at **100 ms latency, 20 ms jitter, and 10% loss**. The report embeds real CML/Wireshark evidence and console logs; the PCAP contains retransmissions, duplicate ACKs, out-of-order segments, and measured acknowledgment delays.
-
-**Remaining student deliverable:** record your own voice and submit `sprint_5_video_walkthrough.mp4`, or add a direct playable video URL here. Required format: 1920x1080, 30 fps, H.264/AVC with `yuv420p`, AAC stereo at 128 or 160 kbps, maximum ten minutes, approximately five minutes each for networking and live gameplay. No AI text-to-speech. Use Git LFS or a playable link if the file exceeds GitHub's ordinary file limit.
-
-Merge/push the final artifacts to the public repository, then submit **https://github.com/jbuchler269/CS457-Final-Project** on Canvas. A prepared branch or local recording alone is not the final submission.
