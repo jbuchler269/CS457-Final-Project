@@ -1,6 +1,5 @@
 # Cipher Clash - CS 457 Final Project
 Jonas Buchler
-CS457
 
 Cipher Clash is a two-player, turn-based terminal game built with Python's standard library. Players decrypt Caesar, Atbash, and substitution ciphers by guessing letters or complete phrases. A TCP server owns the puzzle, scores, and turn order; clients render authoritative snapshots.
 
