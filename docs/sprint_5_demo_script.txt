@@ -1,0 +1,316 @@
+CIPHER CLASH - SPRINT 5 VIDEO SCRIPT
+Target: approximately 9:40-9:50; hard maximum 10:00.
+Part I: architecture, approximately 0:00-5:00.
+Part II: actual CML gameplay, approximately 5:00-9:45.
+
+READ ONLY THE PARAGRAPHS UNDER [SAY].
+Everything under [ACTION], [CHECK], or [BEFORE RECORDING] is an instruction,
+not narration. Times are rehearsal targets, not automatic slide timings.
+Use your own recorded voice. This is a reading script, not synthesized audio.
+
+[BEFORE RECORDING - DO NOT READ]
+1. Keep the configured CML lab running. Do not reboot/wipe nodes for the video.
+   Confirm R1 and all three nodes are up. Python and current code are already
+   installed; do not spend recording time installing packages.
+2. Open separate consoles for jb-Server, jb-Client1, and jb-Client2.
+   In each node, start from home and run each command separately:
+       cd ~/CS457-Final-Project
+       git pull --ff-only origin main
+       cd docs
+   Run the pull only after the final branch is merged. The application itself
+   is unchanged by the presentation/documentation branch.
+3. Before recording, use Ctrl+C to stop any old game server/client processes.
+   Keep the CML nodes and network running. Start with a fresh game server during
+   Part II so there are no old aliases or partially played rooms.
+4. On each client, verify:
+       nslookup -type=A server.buchler.edu
+   It must resolve to 192.168.20.100. If it does not, fix the lab before recording.
+5. Confirm the R1 Gi0/3 <-> jb-Server eth0 impairment is enabled:
+   latency 100 ms, jitter 20 ms, loss 10%. Leave these conditions enabled.
+   Start a CML capture on that link before Part II's client launches.
+6. Have these real files ready in Wireshark:
+       docs/sprint_4_dns_lookup.pcap
+       docs/sprint_5_degraded_network.pcap
+   Use the submitted capture for the architecture discussion; its evidence is
+   already verified. A new short capture need not reproduce every flag.
+7. Useful display filters:
+       udp.port == 53
+       tcp.port == 8080
+       tcp.analysis.retransmission
+       tcp.analysis.duplicate_ack || tcp.analysis.out_of_order
+       tcp.analysis.ack_rtt
+   If showing the live Wireshark window instead of the slide's screenshots,
+   switch to it at the matching [ACTION] below. Do not navigate or invent data
+   while reading. For protocol inspection, prepare Follow TCP Stream on the
+   submitted capture; frames 182, 184, and 185 show CONNECT/STATE_RESUME.
+8. Open sprint_5_demo_slides.pptx in slideshow mode. Slides 1-9 cover Part I.
+   Slide 10 is only a transition/checklist. Gameplay must be actual terminals.
+   Slide 11 is an optional closing screen.
+9. Record at 1920x1080 and 30 fps, with your microphone. Final MP4 must use
+   H.264/AVC, yuv420p, and AAC stereo at 128 or 160 kbps.
+   Name it sprint_5_video_walkthrough.mp4. Do not use text-to-speech.
+10. Rehearse once with a timer. Part I targets about five minutes at 130-140
+    words per minute, allowing for spoken addresses and pointing at evidence;
+    Part II allows command-entry and network waits. Aim to stop before 9:50.
+    Reconnect immediately when instructed; do not narrate for a minute while
+    the grace timer runs. Restart a rehearsal if you miss the 60-second grace.
+    If the recording exceeds 10:00, redo/trim idle pauses, not required evidence.
+
+PART I - NETWORK AND ARCHITECTURE
+
+SLIDE 1 | 0:00-0:20 | Cipher Clash
+[ACTION]
+Show slide 1. Begin the recording and speak naturally.
+[SAY]
+This is Cipher Clash, my CS 457 networking project. Two terminal clients compete
+to decrypt phrases while one server owns the game state. I will first explain
+the CML network and packet evidence, then demonstrate a disconnected player
+returning without losing progress.
+
+SLIDE 2 | 0:20-0:55 | One router, three game subnets
+[ACTION]
+Point to both clients, R1, and the server. Identify each interface and subnet.
+[SAY]
+The topology has one router, jb-R1, and three game subnets. Client One is on
+192.168.10.0 slash 24, and Client Two is on 192.168.11.0 slash 24. The server
+is on 192.168.20.0 slash 24 at 192.168.20.100. R1's interfaces are each subnet's
+default gateway. R1 also provides client DHCP and the lab's DNS service.
+Clients present guesses; the server owns the puzzle, scores, and active turn.
+
+SLIDE 3 | 0:55-1:35 | A guess travels through R1
+[ACTION]
+Trace the forward arrows, then the reverse arrow.
+[SAY]
+For Client One, a game packet's destination is 192.168.20.100 on TCP port 8080.
+Because the server is outside its subnet, the client sends the frame to its
+gateway, 192.168.10.1, on R1 Gigabit Ethernet zero slash one.
+R1 routes its connected server subnet through Gigabit
+Ethernet zero slash three, 192.168.20.1, to the server's eth zero interface.
+The destination IP remains the server. State updates and acknowledgments return
+through R1 in the reverse direction. Client Two follows the equivalent path
+through zero slash two.
+
+SLIDE 4 | 1:35-2:15 | DHCP first, DNS before TCP
+[ACTION]
+Show the real nslookup output and extracted DNS packet rows on the slide.
+Then show sprint_4_dns_lookup.pcap in Wireshark with udp.port == 53:
+frame 2 is the query; frame 3 is the response. Return to the deck afterward.
+DHCP DORA is explained conceptually; do not claim a complete DORA capture
+unless you actually have one.
+[SAY]
+DHCP supplies addresses, subnet masks, gateways, and DNS servers.
+Its sequence is Discover, Offer, Request, and Acknowledgment. R1 leases the
+two client addresses. Before opening the game socket,
+the client resolves server dot buchler dot edu. In the earlier DNS capture,
+frame two sends an A-record query to R1 using UDP port 53. Frame three returns
+192.168.20.100. DNS stays on the client access link, not the server-link capture.
+
+SLIDE 5 | 2:15-2:55 | TCP framing and concurrent state
+[ACTION]
+Point to the message example, both worker threads, and the locked room state.
+Optionally show a prepared Follow TCP Stream view: CONNECT, MOVE, STATE_UPDATE.
+[SAY]
+TCP is a byte stream. Our newline-delimited JSON parser retains partial and
+combined messages in a per-socket buffer. A move includes the assigned role,
+the current
+state version, and a letter or phrase guess. The server validates it and sends
+complete state updates. Each connection has its own worker thread, so even the
+inactive player is monitored. Per-room reentrant locks serialize game changes.
+Threads are simple for this lab; selectors and queued writes would reduce
+overhead and improve slow-client handling at larger scale.
+
+SLIDE 6 | 2:55-3:20 | Impair the shared server link
+[ACTION]
+Point to the actual 100 / 20 / 10 CML value crops.
+The conditions were verified enabled for the captured run. Confirm the actual
+CML Enable toggle is on before your own gameplay recording.
+[SAY]
+The impairment is on the shared R1-to-server link, so both clients' game traffic
+crosses it. The enabled CML settings show latency of 100 milliseconds, jitter of
+20 milliseconds, and ten percent packet loss. These are link settings, not an
+exact end-to-end round-trip delay. The submitted capture is actual CML gameplay.
+
+SLIDE 7 | 3:20-3:55 | Retransmission and timeout recovery
+[ACTION]
+The slide enlarges exact fields from frames 54/57/60; it is not a screenshot.
+Show the actual sprint_5_degraded_network.pcap in Wireshark and filter with:
+    tcp.analysis.retransmission
+Highlight frames 57 and 60 repeating sequence 845.
+[SAY]
+Filtering for TCP analysis retransmission identifies six retransmitted segments.
+Frames 57 and 60 repeat sequence number 845 from frame 54, rather than carrying
+new progress. The retries follow about 424 and 853 milliseconds after the
+original. These delays show timeout-based retransmission recovery when data or
+acknowledgments are lost. TCP repairs the game's byte stream.
+Six observed retries do not imply ten percent of captured packets were lost.
+
+SLIDE 8 | 3:55-4:30 | Duplicate ACKs and measured delay
+[ACTION]
+The slide enlarges the actual ACK/SACK fields and measured delays.
+Show the actual Wireshark trace. First use:
+    tcp.analysis.duplicate_ack || tcp.analysis.out_of_order
+Then use:
+    tcp.analysis.ack_rtt
+For the delay example, select frame 61: it acknowledges frame 54.
+[SAY]
+Duplicate acknowledgments appear in frames 107, 250, and 257. They indicate gaps
+in the received sequence space; selective acknowledgment identifies later bytes
+already received. Frame 108 supplies an earlier missing move segment.
+Out-of-order frames include a FIN, not just game messages.
+Across 126 acknowledgment samples, median delay is about 102
+milliseconds. The largest is about 964 milliseconds and includes loss recovery,
+not just propagation latency. I measure data-to-acknowledgment timing, not the
+time a player spends thinking.
+
+SLIDE 9 | 4:30-5:00 | Keep state; replace the socket
+[ACTION]
+Trace PLAYING -> PAUSED -> RESUMED. Emphasize unchanged game fields.
+[SAY]
+A dropped socket marks the player temporarily disconnected and pauses the match
+for a sixty-second grace period. The room, revealed letters, scores, round,
+and active turn stay in memory. The same alias reattaches a new socket and sends
+state resume to both players. Alice returned about twenty-one seconds after
+her FIN. Game progress stayed unchanged; lifecycle events advanced the version.
+Server restarts are not covered.
+
+PART II - LIVE CML GAMEPLAY
+
+5:00-5:55 | Launch the server and both clients
+[ACTION]
+Leave the architecture slides. Show the actual jb-Server console and run:
+    python3 server.py -p 8080
+Wait for "Cipher Clash listening on 0.0.0.0:8080; reconnect grace=60s".
+Then show jb-Client1 and run:
+    python3 client.py -i server.buchler.edu -p 8080 -a alice
+WAIT for LOBBY_WAIT before starting Bob. Then show jb-Client2 and run:
+    python3 client.py -i server.buchler.edu -p 8080 -a bob
+[SAY]
+Now I am launching the real server in CML on port 8080. Client One connects
+through server dot buchler dot edu as Alice and waits in the lobby. Client Two
+connects to the same hostname as Bob. Both clients print the resolved server
+address. Because Alice joined first, she is Player One and Bob is Player Two.
+The server creates one shared room and broadcasts the first puzzle. The cipher
+is a Caesar shift of three, and both clients begin with zero points.
+[CHECK]
+Both screens show the same round, ciphertext, scores, and PLAYER_1 active.
+The recording must show actual launches and DNS output, not only these commands
+on a slide. If another alias is already connected, restart the game before
+continuing; do not silently switch the demonstration's expected state.
+
+5:55-7:10 | Validate a move, reveal letters, and switch turns
+[ACTION]
+Enter each complete command only after the preceding state update arrives:
+    Alice: l CC
+Wait for ERROR and Alice's unchanged snapshot. This is deliberately invalid:
+"Guess one ASCII letter A-Z." Scores remain 0:0; Alice still owns the turn.
+[SAY]
+First I submit an invalid two-letter guess. The server rejects it without
+changing the score or consuming Alice's turn. That is validation, not a
+disconnect. Next Alice guesses C correctly, revealing every C and earning
+two points. A correct guess retains the turn; an incorrect guess switches it.
+[ACTION]
+    Alice: l C
+Wait for score 2:0 and Alice still active.
+    Alice: l Z
+Wait for Bob's YOUR TURN prompt.
+    Bob: l O
+Wait for score 2:2 and Bob still active.
+    Bob: l A
+Wait for Alice's YOUR TURN prompt.
+[SAY]
+Alice's incorrect Z passes control to Bob. Bob's correct O brings the score
+to two each, and his incorrect A passes control back. Both terminal boards
+now show the same revealed progress and scores. This demonstrates both players
+acting, turn enforcement, and real-time synchronization.
+[CHECK]
+Record these fields on both screens before disconnecting:
+    Round:       1
+    Mask:        CO______ ____O___
+    Scores:      PLAYER_1 = 2; PLAYER_2 = 2
+    Active turn: PLAYER_1
+Alice's next move must NOT be a full phrase yet; that would end the game early.
+
+7:10-8:15 | Disconnect Alice, reconnect promptly, prove recovery
+[ACTION]
+In Alice's client console, press Ctrl+C. DO NOT type q and DO NOT stop the server.
+Quickly show the server's TEMPORARILY_DISCONNECTED / preserving state log and
+Bob's PAUSED notification. Reconnect Alice IMMEDIATELY; target under 20 seconds:
+    python3 client.py -i server.buchler.edu -p 8080 -a alice
+Do not wait to finish the following narration before entering this command.
+[SAY]
+I am stopping Alice without forfeiting. The server preserves the room and
+notifies Bob that the match is paused. I reconnect immediately with the same
+alias, before the sixty-second grace expires.
+[ACTION]
+After Alice receives STATE_RESUME, show her board, then Bob's STATE_RESUME,
+then the server's "alice reattached; STATE_RESUME" line.
+[SAY]
+Both clients now receive state resume. The mask still reveals only C and O,
+the scores are still two each, the round is still
+one, and Alice still owns the turn. This is the existing room, not a new game.
+The state version advances for disconnect and reconnect, but game progress
+does not reset. Ctrl C normally closes this socket with FIN and EOF; the
+server also handles reset and broken-pipe exceptions through the same recovery
+path. Independent workers let Bob keep receiving notifications while Alice
+is absent.
+[CHECK]
+Use the exact mask shown above rather than relying on the spoken description.
+Both clients must be unpaused; Alice must have YOUR TURN.
+The server logs should identify the same session before and after the return.
+If a real drop is detected as a reset instead of EOF, describe that actual log;
+do not claim ConnectionResetError when the screen says EOF.
+If STATE_RESUME is absent, or scores reset, stop and correct the rehearsal.
+
+8:15-9:25 | Resume gameplay and finish the match
+[ACTION]
+On the reconnected Alice console:
+    l M
+Wait for score 4:2 and additional revealed progress.
+    l P
+Wait for score 6:2 and additional revealed progress.
+Do not guess more correct letters before the phrase; use this exact sequence:
+    p COMPUTER NETWORKS
+The final S is required. "COMPUTER NETWORK" is an incorrect guess.
+[SAY]
+Alice can now continue from the preserved turn. M raises her score to four,
+and P raises it to six, while Bob remains at two. I then submit the complete
+phrase, computer networks, including the final S. The ten-point phrase award
+raises Alice to sixteen. Both clients show Player One as the winner with
+sixteen to two, and the server records game over. This ends in round one
+because the victory threshold is fifteen points; reaching all three rounds
+is not necessary.
+[ACTION]
+Show GAME_OVER on Alice, on Bob, and on the server. Stop/export the new CML
+capture after the gameplay, outside the critical reconnect window.
+Do not overwrite the already submitted, verified PCAP with an unchecked capture.
+[CHECK]
+Expected: winner PLAYER_1, scores 16:2, reason VICTORY.
+
+9:25-9:45 | Close the walkthrough
+[ACTION]
+Optionally show slide 11; otherwise leave the matching final results visible.
+[SAY]
+The demonstration connects the network evidence to application recovery:
+TCP handles impaired delivery, while the server preserves the match across a
+lost client connection. The repository includes the combined report, raw
+capture, complete code, and final documentation. This recording supplies the
+own-voice network and gameplay walkthrough.
+[ACTION]
+Stop recording before 10:00. Verify video and audio before submission.
+
+AFTER RECORDING - DO NOT READ
+Check resolution, duration, frame rate, codecs, pixel format, and stereo audio.
+Submit the MP4 or add a direct playable URL to README.md. For a large MP4, use
+Git LFS or a playable link rather than an ordinary oversized Git commit.
+Push/merge the remaining final artifacts and submit this public repo URL on
+Canvas: https://github.com/jbuchler269/CS457-Final-Project
+
+EVIDENCE REFERENCES - DO NOT READ
+DNS: sprint_4_dns_lookup.pcap, frames 2/3.
+Retransmissions: 57, 60, 87, 103, 238, 246.
+Duplicate ACKs: 107, 250, 257.
+Out of order: 108, 251, 255, 262; 262 is FIN.
+Delay: frame 61 acknowledges 54 after 964.211 ms, including recovery.
+Saved state: 138/139. Alice FIN: 159. Bob paused: 160.
+New CONNECT: 182. STATE_RESUME: 184/185. GAME_OVER: 252/253.
+These frame numbers refer to the submitted capture, not your new recording.
